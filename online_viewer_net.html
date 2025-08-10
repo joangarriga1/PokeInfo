@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pokémon Info - All Moves with Levels & Best 4 Attacks</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    max-width: 900px;
+    margin: 20px auto;
+    padding: 10px;
+    background: #f7f7f7;
+  }
+  h1 {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  #searchContainer {
+    position: relative;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 12px;
+    font-size: 18px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    box-sizing: border-box;
+  }
+  button {
+    margin-top: 10px;
+    padding: 10px 18px;
+    font-size: 16px;
+    border: none;
+    background-color: #4caf50;
+    color: white;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover {
+    background-color: #45a049;
+  }
+  #suggestions {
+    position: absolute;
+    background: white;
+    width: 100%;
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid #ccc;
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    z-index: 10;
+  }
+  #suggestions div {
+    padding: 8px 12px;
+    cursor: pointer;
+    text-transform: capitalize;
+  }
+  #suggestions div:hover {
+    background-color: #f0f0f0;
+  }
+  #result {
+    margin-top: 25px;
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  }
+  .types span {
+    display: inline-block;
+    background-color: #777;
+    color: white;
+    border-radius: 12px;
+    padding: 4px 12px;
+    margin-right: 6px;
+    font-weight: bold;
+    text-transform: capitalize;
+  }
+  .stat-bar {
+    background: #ddd;
+    height: 16px;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 6px;
+  }
+  .stat-fill {
+    background: #4caf50;
+    height: 100%;
+    transition: width 0.5s;
+  }
+  .evolution {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .evolution img {
+    width: 96px;
+    height: 96px;
+    image-rendering: pixelated;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+  .evo-level {
+    font-size: 14px;
+    text-align: center;
+  }
+  .moves-list {
+    max-height: 200px;
+    overflow-y: auto;
+    padding-left: 20px;
+    margin-top: 10px;
+  }
+  .error {
+    color: red;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<h1>Pokémon Info - Search Any Pokémon</h1>
+<div id="searchContainer">
+  <input id="searchInput" type="text" placeholder="Type Pokémon name (e.g., pikachu)" autocomplete="off" />
+  <div id="suggestions" style="display:none;"></div>
+</div>
+<button id="searchBtn">Search</button>
+
+<div id="result"></div>
+
+<script>
+  const apiBase = "https://pokeapi.co/api/v2";
+  let allPokemonList = [];
+
+  function capitalize(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  function createStatBar(label, value, max = 255) {
+    const container = document.createElement("div");
+    container.style.marginBottom = "6px";
+
+    const strong = document.createElement("strong");
+    strong.textContent = label;
+
+    const bar = document.createElement("div");
+    bar.className = "stat-bar";
+
+    const fill = document.createElement("div");
+    fill.className = "stat-fill";
+    fill.style.width = (value / max) * 100 + "%";
+
+    bar.appendChild(fill);
+    container.appendChild(strong);
+    container.appendChild(bar);
+    return container;
+  }
+
+  function getTypeColor(type) {
+    const colors = {
+      normal: "#A8A77A",
+      fire: "#EE8130",
+      water: "#6390F0",
+      electric: "#F7D02C",
+      grass: "#7AC74C",
+      ice: "#96D9D6",
+      fighting: "#C22E28",
+      poison: "#A33EA1",
+      ground: "#E2BF65",
+      flying: "#A98FF3",
+      psychic: "#F95587",
+      bug: "#A6B91A",
+      rock: "#B6A136",
+      ghost: "#735797",
+      dragon: "#6F35FC",
+      dark: "#705746",
+      steel: "#B7B7CE",
+      fairy: "#D685AD",
+    };
+    return colors[type] || "#777";
+  }
+
+  function createTypeBadge(type) {
+    const span = document.createElement("span");
+    span.textContent = capitalize(type);
+    span.style.backgroundColor = getTypeColor(type);
+    return span;
+  }
+
+  async function fetchJson(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("API error");
+    return await res.json();
+  }
+
+  async function loadAllPokemon() {
+    const res = await fetchJson(`${apiBase}/pokemon?limit=10000`);
+    allPokemonList = res.results.map(p => p.name);
+  }
+  loadAllPokemon();
+
+  const searchInput = document.getElementById("searchInput");
+  const suggestionsDiv = document.getElementById("suggestions");
+
+  searchInput.addEventListener("input", () => {
+    const val = searchInput.value.toLowerCase().trim();
+    if (!val) {
+      suggestionsDiv.style.display = "none";
+      suggestionsDiv.innerHTML = "";
+      return;
+    }
+    const matches = allPokemonList.filter(name => name.startsWith(val)).slice(0, 10);
+    if (matches.length === 0) {
+      suggestionsDiv.style.display = "none";
+      suggestionsDiv.innerHTML = "";
+      return;
+    }
+    suggestionsDiv.innerHTML = "";
+    matches.forEach(name => {
+      const div = document.createElement("div");
+      div.textContent = capitalize(name);
+      div.onclick = () => {
+        searchInput.value = capitalize(name);
+        suggestionsDiv.style.display = "none";
+        suggestionsDiv.innerHTML = "";
+        searchPokemon(name);
+      };
+      suggestionsDiv.appendChild(div);
+    });
+    suggestionsDiv.style.display = "block";
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!document.getElementById("searchContainer").contains(e.target)) {
+      suggestionsDiv.style.display = "none";
+      suggestionsDiv.innerHTML = "";
+    }
+  });
+
+  async function loadEvolutionChainDetails(url) {
+    const evoData = await fetchJson(url);
+    const chain = [];
+    
+    function traverse(chainLink) {
+      const evoDetails = chainLink.evolution_details[0];
+      chain.push({
+        name: chainLink.species.name,
+        min_level: evoDetails ? evoDetails.min_level : null,
+        trigger_name: evoDetails ? evoDetails.trigger.name : null,
+      });
+      if (chainLink.evolves_to.length > 0) {
+        traverse(chainLink.evolves_to[0]);
+      }
+    }
+    traverse(evoData.chain);
+    return chain;
+  }
+
+  async function getPokemonId(name) {
+    const species = await fetchJson(`${apiBase}/pokemon-species/${name}`);
+    return species.id;
+  }
+
+  async function getMoveDetails(url) {
+    const move = await fetchJson(url);
+    return {
+      name: move.name,
+      power: move.power,
+      accuracy: move.accuracy,
+      type: move.type.name,
+      damage_class: move.damage_class.name,
+      pp: move.pp,
+      priority: move.priority,
+      effect: move.effect_entries.find(e => e.language.name === "en")?.short_effect || ""
+    };
+  }
+
+  async function findBest4Moves(pokeData) {
+    const levelUpMoves = pokeData.moves.filter(m =>
+      m.version_group_details.some(v => v.move_learn_method.name === "level-up")
+    );
+    const moveDetailsList = await Promise.all(
+      levelUpMoves.map(m => getMoveDetails(m.move.url))
+    );
+    const filtered = moveDetailsList.filter(m => m.power !== null);
+    filtered.sort((a, b) => b.power - a.power);
+    return filtered.slice(0, 4);
+  }
+
+  async function searchPokemon(name) {
+    name = name.toLowerCase().trim();
+    const resultDiv = document.getElementById("result");
+    resultDiv.innerHTML = "Loading...";
+    try {
+      const pokeData = await fetchJson(`${apiBase}/pokemon/${name}`);
+      const speciesData = await fetchJson(pokeData.species.url);
+      const evoChainDetails = await loadEvolutionChainDetails(speciesData.evolution_chain.url);
+      const id = speciesData.id;
+
+      resultDiv.innerHTML = "";
+      const title = document.createElement("h2");
+      title.textContent = capitalize(pokeData.name);
+      resultDiv.appendChild(title);
+
+      const imgMain = document.createElement("img");
+      imgMain.src = pokeData.sprites.other["official-artwork"].front_default;
+      imgMain.alt = pokeData.name;
+      imgMain.style.maxWidth = "300px";
+      imgMain.style.display = "block";
+      imgMain.style.marginBottom = "10px";
+      resultDiv.appendChild(imgMain);
+
+      const basicInfo = document.createElement("p");
+      basicInfo.innerHTML = `
+        <strong>Height:</strong> ${pokeData.height / 10} m<br/>
+        <strong>Weight:</strong> ${pokeData.weight / 10} kg<br/>
+        <strong>Abilities:</strong> ${pokeData.abilities
+          .map((a) => capitalize(a.ability.name.replace("-", " ")))
+          .join(", ")}<br/>
+        <strong>Types:</strong> <span class="types"></span>
+      `;
+      resultDiv.appendChild(basicInfo);
+
+      const typesSpan = basicInfo.querySelector(".types");
+      pokeData.types.forEach((t) => {
+        typesSpan.appendChild(createTypeBadge(t.type.name));
+      });
+
+      const statsTitle = document.createElement("h3");
+      statsTitle.textContent = "Base Stats";
+      resultDiv.appendChild(statsTitle);
+
+      pokeData.stats.forEach((s) => {
+        resultDiv.appendChild(
+          createStatBar(
+            capitalize(s.stat.name.replace("-", " ")),
+            s.base_stat,
+            255
+          )
+        );
+      });
+
+      const flavorTitle = document.createElement("h3");
+      flavorTitle.textContent = "Pokédex Entries";
+      resultDiv.appendChild(flavorTitle);
+
+      const flavorTexts = speciesData.flavor_text_entries.filter(
+        (entry) => entry.language.name === "en"
+      );
+      const uniqueTexts = [...new Set(flavorTexts.map((e) => e.flavor_text.replace(/\f/g, " ")))];
+
+      const flavorP = document.createElement("p");
+      flavorP.style.whiteSpace = "pre-wrap";
+      flavorP.textContent = uniqueTexts.join(" | ") || "No flavor text available.";
+      resultDiv.appendChild(flavorP);
+
+      // Evolution Chain
+      const evoTitle = document.createElement("h3");
+      evoTitle.textContent = "Evolution Chain";
+      resultDiv.appendChild(evoTitle);
+
+      const evoDiv = document.createElement("div");
+      evoDiv.className = "evolution";
+
+      for (let i = 0; i < evoChainDetails.length; i++) {
+        const evo = evoChainDetails[i];
+        const evoId = await getPokemonId(evo.name);
+        const evoImg = document.createElement("img");
+        evoImg.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${evoId}.png`;
+        evoImg.alt = evo.name;
+        evoImg.title = capitalize(evo.name);
+        evoDiv.appendChild(evoImg);
+
+        if (i < evoChainDetails.length - 1) {
+          const nextEvo = evoChainDetails[i + 1];
+          const levelText = nextEvo.min_level
+            ? `Evolves at level ${nextEvo.min_level}`
+            : nextEvo.trigger_name === "trade"
+            ? "Evolves by trade"
+            : "Evolution method varies";
+          const levelDiv = document.createElement("div");
+          levelDiv.className = "evo-level";
+          levelDiv.textContent = levelText;
+          evoDiv.appendChild(levelDiv);
+        }
+      }
+      resultDiv.appendChild(evoDiv);
+
+      // ALL Moves learned by level up with levels
+      const movesTitle = document.createElement("h3");
+      movesTitle.textContent = "All Moves Learned by Level Up (with level)";
+      resultDiv.appendChild(movesTitle);
+
+      const movesList = document.createElement("ul");
+      movesList.className = "moves-list";
+
+      // Extract all level-up moves with their min level, sort by level then name
+      let levelUpMoves = pokeData.moves
+        .filter(m => m.version_group_details.some(v => v.move_learn_method.name === "level-up"))
+        .map(m => {
+          const lvlUpDetails = m.version_group_details.filter(v => v.move_learn_method.name === "level-up");
+          // Pick lowest level learned for this move
+          const minLvl = Math.min(...lvlUpDetails.map(v => v.level_learned_at));
+          return {
+            name: m.move.name.replace("-", " "),
+            level: minLvl
+          };
+        });
+      // Remove duplicates by move name, keep one with lowest level
+      const uniqueMovesMap = new Map();
+      levelUpMoves.forEach(m => {
+        if (!uniqueMovesMap.has(m.name) || uniqueMovesMap.get(m.name).level > m.level) {
+          uniqueMovesMap.set(m.name, m);
+        }
+      });
+      levelUpMoves = Array.from(uniqueMovesMap.values());
+      levelUpMoves.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+
+      levelUpMoves.forEach(m => {
+        const li = document.createElement("li");
+        li.textContent = `Level ${m.level}: ${capitalize(m.name)}`;
+        movesList.appendChild(li);
+      });
+
+      resultDiv.appendChild(movesList);
+
+      // Best 4 moves by power (same as before)
+      const bestMovesTitle = document.createElement("h3");
+      bestMovesTitle.textContent = "Best 4 Attacks (by base power learned by level up)";
+      resultDiv.appendChild(bestMovesTitle);
+
+      const bestMovesList = document.createElement("ul");
+      bestMovesList.className = "moves-list";
+
+      const bestMoves = await findBest4Moves(pokeData);
+
+      if (bestMoves.length === 0) {
+        const noMoves = document.createElement("p");
+        noMoves.textContent = "No level-up moves with base power found.";
+        resultDiv.appendChild(noMoves);
+      } else {
+        bestMoves.forEach((m) => {
+          const li = document.createElement("li");
+          li.textContent = `${capitalize(m.name)} (Power: ${m.power}, Type: ${capitalize(m.type)})`;
+          bestMovesList.appendChild(li);
+        });
+        resultDiv.appendChild(bestMovesList);
+      }
+
+    } catch (e) {
+      document.getElementById("result").innerHTML =
+        '<p class="error">Pokémon not found or error fetching data. Please check the name and try again.</p>';
+    }
+  }
+
+  document.getElementById("searchBtn").addEventListener("click", () => {
+    const val = document.getElementById("searchInput").value;
+    if (val.trim()) searchPokemon(val);
+  });
+
+  document.getElementById("searchInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const val = e.target.value;
+      if (val.trim()) searchPokemon(val);
+    }
+  });
+</script>
+</body>
+</html>
